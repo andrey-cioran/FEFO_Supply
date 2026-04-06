@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Logístico - Controle de CD</title>
+    <!-- Tailwind CSS para Estilização -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS para ler a planilha Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js para os gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js Datalabels Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-blue-900 text-white p-6 shadow-md">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold flex items-center gap-2">
+                    <i data-lucide="package-search"></i>
+                    Perdas por Validade - CD Bahia
+                </h1>
+                <p class="text-blue-200 text-sm mt-1">Análise de FEFO e Risco de Vencimento</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-6">
+        
+        <!-- Área de Upload -->
+        <section id="upload-section" class="bg-white p-8 rounded-xl shadow-sm border border-gray-200 text-center mb-8">
+            <i data-lucide="upload-cloud" class="mx-auto h-12 w-12 text-blue-500 mb-4"></i>
+            <h2 class="text-xl font-semibold mb-2">Importar Planilha de Controle</h2>
+            <p class="text-gray-500 mb-6 text-sm">Faça o upload do seu arquivo Excel (.xlsx) contendo as abas de FEFO e Perdas.</p>
+            
+            <label class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-colors inline-flex items-center gap-2">
+                <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                Selecionar Arquivo Excel
+                <input type="file" id="excel-file" accept=".xlsx, .xls" class="hidden" onchange="handleFileUpload(event)">
+            </label>
+            <div id="loading" class="hidden mt-4 text-blue-600 font-medium animate-pulse">
+                Processando dados, por favor aguarde...
+            </div>
+        </section>
+
+        <!-- Dashboard (Oculto até o upload) -->
+        <section id="dashboard-section" class="hidden">
+            
+            <!-- Menu de Abas (Tabs) -->
+            <div class="flex border-b border-gray-200 mb-6 gap-4">
+                <button id="btn-tab-dashboard" onclick="switchTab('dashboard')" class="py-2 px-4 border-b-2 border-blue-600 font-semibold text-blue-600 transition-colors flex items-center gap-2">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    Visão Geral (Dashboard)
+                </button>
+                <button id="btn-tab-rankings" onclick="switchTab('rankings')" class="py-2 px-4 border-b-2 border-transparent text-gray-500 hover:text-gray-700 font-medium transition-colors flex items-center gap-2">
+                    <i data-lucide="list-ordered" class="w-4 h-4"></i>
+                    Listas e Rankings
+                </button>
+            </div>
+
+            <!-- ABA 1: Visão Geral (Dashboard) -->
+            <div id="tab-dashboard">
+                <!-- KPIs Topo -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <!-- KPI 1 -->
+                    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex flex-col">
+                        <span class="text-sm font-semibold text-gray-500 uppercase">Aderência FEFO</span>
+                        <div class="flex items-end gap-2 mt-2">
+                            <span class="text-3xl font-bold text-gray-900" id="kpi-fefo-aderencia">0%</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2" id="kpi-fefo-desc">0 itens realizados de 0</p>
+                    </div>
+                    <!-- KPI 2 -->
+                    <div onclick="openKpiModal('fefo')" title="Clique para ver os detalhes" class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm border-l-4 border-l-purple-600 flex flex-col cursor-pointer hover:shadow-md hover:-translate-y-1 transition-all duration-200">
+                        <span class="text-sm font-semibold text-gray-500 uppercase">Gargalo Pulmão (R$)</span>
+                        <div class="flex items-end gap-2 mt-2">
+                            <span class="text-3xl font-bold text-gray-900" id="kpi-fefo-rs">R$ 0,00</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2" id="kpi-fefo-pecas-desc">0 peças "Não Realizado"</p>
+                    </div>
+                    <!-- KPI 3 -->
+                    <div onclick="openKpiModal('perda')" title="Clique para ver os detalhes" class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm border-l-4 border-l-red-500 flex flex-col cursor-pointer hover:shadow-md hover:-translate-y-1 transition-all duration-200">
+                        <span class="text-sm font-semibold text-gray-500 uppercase">Risco de Perda (R$)</span>
+                        <div class="flex items-end gap-2 mt-2">
+                            <span class="text-3xl font-bold text-gray-900" id="kpi-risco-rs">R$ 0,00</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2" id="kpi-risco-pecas-desc">0 peças de sobra projetada</p>
+                    </div>
+                    <!-- KPI 4 -->
+                    <div onclick="openKpiModal('duplo')" title="Clique para ver os detalhes" class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm border-l-4 border-l-orange-500 flex flex-col cursor-pointer hover:shadow-md hover:-translate-y-1 transition-all duration-200">
+                        <span class="text-sm font-semibold text-gray-500 uppercase">Alerta Duplo Risco</span>
+                        <div class="flex items-end gap-2 mt-2">
+                            <span class="text-3xl font-bold text-gray-900" id="kpi-duplo-risco">0</span>
+                            <span class="text-sm font-medium text-orange-600 mb-1">Itens</span>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2">Não Realizado FEFO + Risco Perda</p>
+                    </div>
+                </div>
+
+                <!-- Gráficos por Setor -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="font-semibold text-gray-800">Qtd de Itens c/ FEFO Não Realizado por Setor</h3>
+                            <span id="badge-total-fefo" class="text-xs font-bold px-2 py-1 rounded-full bg-purple-100 text-purple-700 whitespace-nowrap ml-2">0 itens</span>
+                        </div>
+                        <div class="h-64">
+                            <canvas id="chartFefoSetor"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="font-semibold text-gray-800">Qtd de Itens c/ Risco de Perda por Setor</h3>
+                            <span id="badge-total-perda" class="text-xs font-bold px-2 py-1 rounded-full bg-red-100 text-red-700 whitespace-nowrap ml-2">0 itens</span>
+                        </div>
+                        <div class="h-64">
+                            <canvas id="chartPerdaSetor"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NOVO: Gráfico Projeção Mensal de Perdas (Largura Total) -->
+                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm mb-8">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <h3 class="font-semibold text-gray-800 flex items-center gap-2">
+                                <i data-lucide="calendar-clock" class="w-5 h-5 text-red-600"></i>
+                                Projeção Financeira: Risco de Perda por Mês de Vencimento
+                            </h3>
+                            <p class="text-xs text-gray-500 mt-1">Valor projetado (R$) baseado na média de faturamento e estoque do item</p>
+                        </div>
+                        <!-- Filtro de Ano para o Gráfico de Evolução -->
+                        <div class="flex items-center gap-2">
+                            <label for="filter-ano-evolucao" class="text-sm font-medium text-gray-700">Ano:</label>
+                            <select id="filter-ano-evolucao" onchange="updateEvolucaoChart()" class="border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 font-semibold text-gray-700">
+                                <!-- Preenchido via JS -->
+                            </select>
+                        </div>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="chartEvolucaoPerda"></canvas>
+                    </div>
+                </div>
+            </div> <!-- Fim da Aba Dashboard -->
+
+            <!-- ABA 2: Listas e Rankings (Oculta por padrão) -->
+            <div id="tab-rankings" class="hidden">
+                <!-- Tabelas -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Top 10 FEFO -->
+                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
+                            <div>
+                                <h3 class="font-semibold text-gray-800">Top Itens Críticos: FEFO</h3>
+                                <p class="text-xs text-gray-500">Maiores quantidades no pulmão (Não Realizado)</p>
+                            </div>
+                            <button onclick="openFefoModal()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-2 px-3 rounded flex items-center gap-1 transition-colors">
+                                <i data-lucide="list-todo" class="w-4 h-4"></i>
+                                Gerar Lista
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-gray-100 text-gray-600">
+                                    <tr>
+                                        <th class="p-3">Setor</th>
+                                        <th class="p-3">Item</th>
+                                        <th class="p-3">Descrição</th>
+                                        <th class="p-3 text-center">Validade</th>
+                                        <th class="p-3 text-right">QTD Pulmão</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-fefo-body" class="divide-y divide-gray-200">
+                                    <!-- Preenchido via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Top 10 Perdas -->
+                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
+                        <div class="p-4 border-b border-gray-200 bg-gray-50">
+                            <h3 class="font-semibold text-gray-800">Top Itens Críticos: Risco Financeiro</h3>
+                            <p class="text-xs text-gray-500">Maiores sobras projetadas (Status: Perda)</p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-gray-100 text-gray-600">
+                                    <tr>
+                                        <th class="p-3">Setor</th>
+                                        <th class="p-3">Item</th>
+                                        <th class="p-3">Descrição</th>
+                                        <th class="p-3 text-center">Validade</th>
+                                        <th class="p-3 text-right">Sobra (Peças)</th>
+                                        <th class="p-3 text-right">Risco (R$)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-perda-body" class="divide-y divide-gray-200">
+                                    <!-- Preenchido via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div> <!-- Fim da Aba Rankings -->
+
+        </section>
+
+        <!-- Modal Lista FEFO -->
+        <div id="modal-fefo" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-6xl h-[90vh] flex flex-col">
+                <div class="p-6 border-b border-gray-200 flex justify-between items-center bg-white rounded-t-xl">
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="clipboard-list" class="w-6 h-6 text-blue-600"></i>
+                            Lista de Ação - Correção de FEFO
+                        </h2>
+                        <p class="text-sm text-gray-500 mt-1">De -> Para: Movimentação Pulmão x Flowrack</p>
+                    </div>
+                    <button onclick="closeFefoModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i data-lucide="x" class="w-6 h-6"></i>
+                    </button>
+                </div>
+                
+                <div class="p-4 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-4 items-center">
+                    <div class="flex items-center gap-2">
+                        <label for="filter-setor" class="text-sm font-medium text-gray-700">Filtrar por Setor:</label>
+                        <select id="filter-setor" onchange="renderFefoList()" class="border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-32">
+                            <option value="ALL">Todos os Setores</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label class="text-sm font-medium text-gray-700">Ordenar por:</label>
+                        <select id="fefo-sort" onchange="renderFefoList()" class="border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-40">
+                            <option value="validade">Validade (Mais Prox)</option>
+                            <option value="valor">Maior Valor (R$)</option>
+                            <option value="quantidade">Maior Quantidade</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Botão e Contador Dinâmico de Itens FEFO -->
+                    <div class="flex items-center gap-2 ml-auto">
+                        <div id="item-counter" class="text-sm font-semibold text-blue-700 bg-blue-100 px-4 py-1.5 rounded-full flex items-center gap-2 shadow-sm">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                            <span>0 itens</span>
+                        </div>
+                        <button onclick="exportFefoXLSX()" class="bg-green-700 hover:bg-green-800 text-white text-sm font-medium py-1.5 px-3 rounded flex items-center gap-2 transition-colors shadow-sm">
+                            <i data-lucide="table" class="w-4 h-4"></i>
+                            Exportar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-auto p-0">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-gray-100 text-gray-600 sticky top-0 shadow-sm z-10">
+                            <tr>
+                                <th class="p-3">Setor</th>
+                                <th class="p-3">Item</th>
+                                <th class="p-3">Descrição</th>
+                                <th class="p-3 text-blue-700 bg-blue-50">Ação 1 (Descer do Pulmão)</th>
+                                <th class="p-3 text-orange-700 bg-orange-50">Ação 2 (Subir do Flow)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-fefo-body" class="divide-y divide-gray-200">
+                            <!-- Preenchido via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Detalhes KPI -->
+        <div id="modal-kpi" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-6xl h-[90vh] flex flex-col">
+                <div class="p-6 border-b border-gray-200 flex justify-between items-center bg-white rounded-t-xl">
+                    <h2 id="modal-kpi-title" class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                        <!-- Título dinâmico -->
+                    </h2>
+                    <button onclick="closeKpiModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i data-lucide="x" class="w-6 h-6"></i>
+                    </button>
+                </div>
+                
+                <!-- Barra de Filtros do Modal KPI -->
+                <div class="p-4 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-4 items-center">
+                    <div class="flex items-center gap-2">
+                        <label class="text-sm font-medium text-gray-700">Setor:</label>
+                        <select id="kpi-filter-setor" onchange="renderKpiTable()" class="border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-32">
+                            <option value="ALL">Todos</option>
+                        </select>
+                    </div>
+                    
+                    <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                        <label class="text-sm font-medium text-gray-700">Buscar:</label>
+                        <div class="relative w-full">
+                            <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+                            <input type="text" id="kpi-search-item" oninput="renderKpiTable()" placeholder="Código ou Descrição..." class="w-full border border-gray-300 rounded pl-9 pr-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <label class="text-sm font-medium text-gray-700">Ordenar por:</label>
+                        <select id="kpi-sort" onchange="renderKpiTable()" class="border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-40">
+                            <option value="validade">Validade (Mais Prox)</option>
+                            <option value="valor">Maior Valor (R$)</option>
+                            <option value="quantidade">Maior Quantidade</option>
+                        </select>
+                    </div>
+
+                    <!-- Botão e Contador Dinâmico de Itens KPI -->
+                    <div class="flex items-center gap-2 ml-auto">
+                        <div id="kpi-item-counter" class="text-sm font-semibold text-blue-700 bg-blue-100 px-4 py-1.5 rounded-full flex items-center gap-2 shadow-sm">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                            <span>0 itens</span>
+                        </div>
+                        <button onclick="exportKpiXLSX()" class="bg-green-700 hover:bg-green-800 text-white text-sm font-medium py-1.5 px-3 rounded flex items-center gap-2 transition-colors shadow-sm">
+                            <i data-lucide="table" class="w-4 h-4"></i>
+                            Exportar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-auto p-0">
+                    <table class="w-full text-left text-sm">
+                        <thead id="modal-kpi-head" class="bg-gray-100 text-gray-600 sticky top-0 shadow-sm z-10">
+                            <!-- Cabeçalho dinâmico -->
+                        </thead>
+                        <tbody id="modal-kpi-body" class="divide-y divide-gray-200">
+                            <!-- Preenchido via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // Inicializar ícones
+        lucide.createIcons();
+
+        // Registrar o plugin de datalabels no Chart.js
+        Chart.register(ChartDataLabels);
+
+        // Variáveis globais para os gráficos e modais
+        let chartFefo = null;
+        let chartPerda = null;
+        let chartEvolucao = null; // NOVO GRAFICO MENSAL
+        window.kpiData = { fefo: [], perda: [], duplo: [] };
+        window.kpiCusto = {};
+        window.evolucaoAnoData = {}; // Guarda dados do risco por ano/mês
+        let currentKpiType = '';
+
+        // Funções auxiliares globais
+        const formatCurrency = (valor) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+        
+        // Nova função para valores grandes no gráfico (ex: R$ 1,2 mi)
+        const formatCurrencyCompact = (valor) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 }).format(valor);
+        
+        const parseDate = (dateVal) => {
+            if (!dateVal) return Infinity;
+            if (typeof dateVal === 'number') return dateVal;
+            if (typeof dateVal === 'string') {
+                const parts = dateVal.split(/[-/]/);
+                if (parts.length === 3) {
+                    const year = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+                    return new Date(year, parts[1] - 1, parts[0]).getTime();
+                }
+            }
+            return Infinity;
+        };
+
+        const formatDateDisplay = (dateVal) => {
+            if (!dateVal) return '-';
+            if (typeof dateVal === 'number') {
+                const jsDate = new Date((dateVal - 25569) * 86400 * 1000);
+                const day = String(jsDate.getUTCDate()).padStart(2, '0');
+                const month = String(jsDate.getUTCMonth() + 1).padStart(2, '0');
+                const year = jsDate.getUTCFullYear();
+                return `${day}/${month}/${year}`;
+            }
+            return dateVal;
+        };
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('loading').classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                
+                const sheetFefoName = workbook.SheetNames[0];
+                const sheetPerdaName = workbook.SheetNames[1];
+                const sheetCustoName = workbook.SheetNames.find(n => n.toUpperCase().includes('CUSTO')) || workbook.SheetNames[2];
+                
+                const dataFefo = XLSX.utils.sheet_to_json(workbook.Sheets[sheetFefoName]);
+                const dataPerda = XLSX.utils.sheet_to_json(workbook.Sheets[sheetPerdaName]);
+                let dataCusto = [];
+                if (sheetCustoName && workbook.Sheets[sheetCustoName]) {
+                    dataCusto = XLSX.utils.sheet_to_json(workbook.Sheets[sheetCustoName]);
+                }
+
+                processDashboardData(dataFefo, dataPerda, dataCusto);
+                
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('upload-section').classList.add('hidden');
+                document.getElementById('dashboard-section').classList.remove('hidden');
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function processDashboardData(fefo, perdas, custo) {
+            const itensIgnorados = ['505030', '891827', '891797', '335568'];
+
+            fefo = fefo.filter(item => !itensIgnorados.includes(String(item.Item).trim()));
+            perdas = perdas.filter(item => !itensIgnorados.includes(String(item.Item).trim()));
+
+            const custoDict = {};
+            if (custo) {
+                custo.forEach(c => {
+                    if (c.ITEM) custoDict[String(c.ITEM).trim()] = Number(c.CUSTOMEDIO) || 0;
+                });
+            }
+            window.kpiCusto = custoDict;
+
+            // 1. Cálculos de KPIs
+            const totalFefo = fefo.length;
+            const realizadoFefo = fefo.filter(item => item.FEFO && item.FEFO.trim().toUpperCase() === 'REALIZADO').length;
+            const aderenciaPercent = totalFefo > 0 ? ((realizadoFefo / totalFefo) * 100).toFixed(1) : 0;
+            
+            document.getElementById('kpi-fefo-aderencia').innerText = `${aderenciaPercent}%`;
+            document.getElementById('kpi-fefo-desc').innerText = `${realizadoFefo} itens realizados de ${totalFefo}`;
+
+            const naoRealizados = fefo.filter(item => item.FEFO && item.FEFO.trim().toUpperCase() === 'NÃO REALIZADO' || item.FEFO === 'Nao Realizado');
+            let gargaloPecas = 0;
+            let gargaloValor = 0;
+            naoRealizados.forEach(item => {
+                const qtd = Number(item['QTD Pulmão']) || 0;
+                const valorUn = custoDict[String(item.Item).trim()] || 0;
+                gargaloPecas += qtd;
+                gargaloValor += (qtd * valorUn);
+            });
+            document.getElementById('kpi-fefo-rs').innerText = formatCurrency(gargaloValor);
+            document.getElementById('kpi-fefo-pecas-desc').innerText = `${gargaloPecas.toLocaleString('pt-BR')} peças no pulmão`;
+
+            // NOVO: Filtrar Perdas garantindo que Status é 'PERDA' e que 'De Para?' é 'DE PARA'
+            const itensPerda = perdas.filter(item => {
+                const isStatusPerda = item.Status && item.Status.trim().toUpperCase() === 'PERDA';
+                
+                // Tratar possíveis nomes da coluna "De Para?" importada do Excel
+                const deParaField = item['De Para?'] || item['De Para'] || item['DE PARA'] || item['de para?'];
+                const isDePara = deParaField && String(deParaField).trim().toUpperCase() === 'DE PARA';
+                
+                return isStatusPerda && isDePara;
+            });
+
+            let riscoSobra = 0;
+            let riscoValor = 0;
+            itensPerda.forEach(item => {
+                const sobra = Number(item.Sobra) || 0;
+                const valorUn = custoDict[String(item.Item).trim()] || 0;
+                riscoSobra += sobra;
+                riscoValor += (sobra * valorUn);
+            });
+            document.getElementById('kpi-risco-rs').innerText = formatCurrency(riscoValor);
+            document.getElementById('kpi-risco-pecas-desc').innerText = `${riscoSobra.toLocaleString('pt-BR')} peças projetadas`;
+
+            const codigosNaoRealizados = naoRealizados.map(item => String(item.Item).trim());
+            const duploRisco = itensPerda.filter(item => codigosNaoRealizados.includes(String(item.Item).trim()));
+            document.getElementById('kpi-duplo-risco').innerText = duploRisco.length;
+
+            window.kpiData.fefo = naoRealizados;
+            window.kpiData.perda = itensPerda;
+            window.kpiData.duplo = duploRisco;
+
+            // 2. Preparação de Dados para Gráficos
+            const fefoPorSetor = {};
+            naoRealizados.forEach(item => {
+                const setor = item.Setor || 'Sem Setor';
+                fefoPorSetor[setor] = (fefoPorSetor[setor] || 0) + 1;
+            });
+
+            const perdaPorSetor = {};
+            window.evolucaoAnoData = {}; // Reseta os dados de evolução
+
+            itensPerda.forEach(item => {
+                // Setor
+                const setor = item.Setor || 'Sem Setor';
+                perdaPorSetor[setor] = (perdaPorSetor[setor] || 0) + 1;
+
+                // Evolução Mensal (Agrupando por Ano e Mês)
+                const dataRaw = item['Validade Mais Próx'] || item['Validade'];
+                if (dataRaw) {
+                    const numDate = parseDate(dataRaw);
+                    if (numDate !== Infinity) {
+                        const jsDate = new Date((numDate - 25569) * 86400 * 1000);
+                        const m = String(jsDate.getUTCMonth() + 1).padStart(2, '0'); // 01 a 12
+                        const y = String(jsDate.getUTCFullYear());
+                        
+                        const sobra = Number(item.Sobra) || 0;
+                        const valorUn = custoDict[String(item.Item).trim()] || 0;
+                        const riscoItemR$ = sobra * valorUn;
+                        
+                        if (!window.evolucaoAnoData[y]) window.evolucaoAnoData[y] = {};
+                        window.evolucaoAnoData[y][m] = (window.evolucaoAnoData[y][m] || 0) + riscoItemR$;
+                    }
+                }
+            });
+
+            // Preencher o menu suspenso de Anos
+            const selectAno = document.getElementById('filter-ano-evolucao');
+            const anosDisponiveis = Object.keys(window.evolucaoAnoData).sort();
+            selectAno.innerHTML = '';
+            
+            if (anosDisponiveis.length > 0) {
+                anosDisponiveis.forEach(ano => {
+                    selectAno.innerHTML += `<option value="${ano}">${ano}</option>`;
+                });
+                // Tenta selecionar o ano atual, se existir. Senão pega o primeiro.
+                const currentYear = String(new Date().getFullYear());
+                if (anosDisponiveis.includes(currentYear)) {
+                    selectAno.value = currentYear;
+                } else {
+                    selectAno.value = anosDisponiveis[0];
+                }
+            } else {
+                selectAno.innerHTML = '<option value="">Sem dados</option>';
+            }
+
+            document.getElementById('badge-total-fefo').innerText = `${naoRealizados.length} itens no total`;
+            document.getElementById('badge-total-perda').innerText = `${itensPerda.length} itens no total`;
+
+            renderCharts(fefoPorSetor, perdaPorSetor);
+            updateEvolucaoChart(); // Chama a função para renderizar o gráfico do ano selecionado
+
+            // 3. Preencher Tabelas (Top 10)
+            window.currentFefoList = naoRealizados;
+            populateFefoActionFilter(naoRealizados);
+
+            const topFefo = [...naoRealizados]
+                .sort((a, b) => parseDate(a['Validade Pulmão'] || a.Validade) - parseDate(b['Validade Pulmão'] || b.Validade))
+                .slice(0, 10);
+            
+            const tbodyFefo = document.getElementById('table-fefo-body');
+            tbodyFefo.innerHTML = topFefo.map(item => `
+                <tr class="hover:bg-gray-50">
+                    <td class="p-3 text-gray-800">${item.Setor || '-'}</td>
+                    <td class="p-3 font-medium text-blue-600">${item.Item || '-'}</td>
+                    <td class="p-3 text-gray-600 truncate max-w-xs" title="${item.Descrição || item.Descricao || '-'}">${item.Descrição || item.Descricao || '-'}</td>
+                    <td class="p-3 text-center text-red-600 font-medium">${formatDateDisplay(item['Validade Pulmão'] || item.Validade)}</td>
+                    <td class="p-3 text-right font-semibold text-orange-600">${(Number(item['QTD Pulmão']) || 0).toLocaleString('pt-BR')}</td>
+                </tr>
+            `).join('');
+
+            const topPerdas = [...itensPerda]
+                .map(item => {
+                    const sobra = Number(item.Sobra) || 0;
+                    const valorUn = custoDict[String(item.Item).trim()] || 0;
+                    return { ...item, valorTotalRisco: sobra * valorUn, sobraPecas: sobra };
+                })
+                .sort((a, b) => b.valorTotalRisco - a.valorTotalRisco)
+                .slice(0, 10);
+
+            const tbodyPerdas = document.getElementById('table-perda-body');
+            tbodyPerdas.innerHTML = topPerdas.map(item => `
+                <tr class="hover:bg-gray-50">
+                    <td class="p-3 text-gray-800">${item.Setor || '-'}</td>
+                    <td class="p-3 font-medium text-blue-600">${item.Item || '-'}</td>
+                    <td class="p-3 text-gray-600 truncate max-w-xs" title="${item.Descricao_do_Produto || item.Descrição || '-'}">${item.Descricao_do_Produto || item.Descrição || '-'}</td>
+                    <td class="p-3 text-center text-red-600 font-medium">${formatDateDisplay(item['Validade Mais Próx'] || item['Validade'])}</td>
+                    <td class="p-3 text-right text-gray-600">${item.sobraPecas.toLocaleString('pt-BR')}</td>
+                    <td class="p-3 text-right font-semibold text-red-600">${formatCurrency(item.valorTotalRisco)}</td>
+                </tr>
+            `).join('');
+            
+            lucide.createIcons();
+        }
+
+        function populateFefoActionFilter(lista) {
+            const select = document.getElementById('filter-setor');
+            const setores = [...new Set(lista.map(item => item.Setor || 'Sem Setor'))].sort();
+            
+            select.innerHTML = '<option value="ALL">Todos os Setores</option>';
+            setores.forEach(setor => {
+                select.innerHTML += `<option value="${setor}">${setor}</option>`;
+            });
+        }
+
+        function openFefoModal() {
+            document.getElementById('modal-fefo').classList.remove('hidden');
+            document.getElementById('fefo-sort').value = 'validade'; // Reseta para ordenação padrão ao abrir
+            renderFefoList();
+        }
+
+        function closeFefoModal() {
+            document.getElementById('modal-fefo').classList.add('hidden');
+        }
+
+        function renderFefoList() {
+            const tbody = document.getElementById('modal-fefo-body');
+            const setorSelecionado = document.getElementById('filter-setor').value;
+            const sortVal = document.getElementById('fefo-sort').value;
+            let lista = [...(window.currentFefoList || [])];
+
+            // 1. Aplicar Filtro de Setor
+            if (setorSelecionado !== 'ALL') {
+                lista = lista.filter(item => (item.Setor || 'Sem Setor') === setorSelecionado);
+            }
+
+            // 2. Aplicar Ordenação
+            const getQtd = (item) => Number(item['QTD Pulmão']) || 0;
+            const getValor = (item) => getQtd(item) * (window.kpiCusto[String(item.Item).trim()] || 0);
+            const getDate = (item) => parseDate(item['Validade Pulmão'] || item.Validade);
+
+            lista.sort((a, b) => {
+                if (sortVal === 'validade') {
+                    return getDate(a) - getDate(b); // Crescente (Mais prox de vencer primeiro)
+                } else if (sortVal === 'valor') {
+                    return getValor(b) - getValor(a); // Decrescente (Maior valor financeiro)
+                } else if (sortVal === 'quantidade') {
+                    return getQtd(b) - getQtd(a); // Decrescente (Maior quantidade física)
+                }
+                return 0;
+            });
+
+            // 3. Atualizar o contador
+            const counterSpan = document.querySelector('#item-counter span');
+            if (counterSpan) {
+                counterSpan.innerText = `${lista.length} ${lista.length === 1 ? 'item' : 'itens'}`;
+            }
+
+            // 4. Renderizar Tabela
+            tbody.innerHTML = lista.map(item => {
+                const endPulmao = item['Pulmão'] || item.Pulmao || '-';
+                const endFlow = item['Flow'] || item.Flowrack || '-';
+                const desc = item.Descrição || item.Descricao || '-';
+                
+                return `
+                <tr class="hover:bg-gray-50">
+                    <td class="p-3 text-gray-800 border-r border-gray-100">${item.Setor || '-'}</td>
+                    <td class="p-3 font-medium text-blue-600 border-r border-gray-100">${item.Item || '-'}</td>
+                    <td class="p-3 text-gray-600 text-xs border-r border-gray-100">${desc}</td>
+                    <td class="p-3 text-sm text-blue-800 bg-blue-50 border-r border-blue-100">
+                        Retirar de <b>${endPulmao}</b> ➔ levar para <b>${endFlow}</b>
+                    </td>
+                    <td class="p-3 text-sm text-orange-800 bg-orange-50">
+                        Retirar de <b>${endFlow}</b> ➔ levar para <b>${endPulmao}</b>
+                    </td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        function exportFefoXLSX() {
+            const setorSelecionado = document.getElementById('filter-setor').value;
+            const sortVal = document.getElementById('fefo-sort').value;
+            let lista = [...(window.currentFefoList || [])];
+
+            // 1. Aplicar Filtro de Setor
+            if (setorSelecionado !== 'ALL') {
+                lista = lista.filter(item => (item.Setor || 'Sem Setor') === setorSelecionado);
+            }
+
+            if (lista.length === 0) {
+                alert("Nenhum dado para exportar.");
+                return;
+            }
+
+            // 2. Aplicar Ordenação antes de exportar
+            const getQtd = (item) => Number(item['QTD Pulmão']) || 0;
+            const getValor = (item) => getQtd(item) * (window.kpiCusto[String(item.Item).trim()] || 0);
+            const getDate = (item) => parseDate(item['Validade Pulmão'] || item.Validade);
+
+            lista.sort((a, b) => {
+                if (sortVal === 'validade') {
+                    return getDate(a) - getDate(b);
+                } else if (sortVal === 'valor') {
+                    return getValor(b) - getValor(a);
+                } else if (sortVal === 'quantidade') {
+                    return getQtd(b) - getQtd(a);
+                }
+                return 0;
+            });
+
+            // 3. Gerar e baixar arquivo
+            const dadosExcel = lista.map(item => {
+                const endPulmao = item['Pulmão'] || item.Pulmao || '-';
+                const endFlow = item['Flow'] || item.Flowrack || '-';
+                
+                return {
+                    "Setor": item.Setor || 'Sem Setor',
+                    "Item": item.Item || '-',
+                    "Descrição": item.Descrição || item.Descricao || '-',
+                    "Ação 1 (Descer do Pulmão)": `Retirar de ${endPulmao} e levar para ${endFlow}`,
+                    "Ação 2 (Subir do Flow)": `Retirar de ${endFlow} e levar para ${endPulmao}`
+                };
+            });
+
+            const worksheet = XLSX.utils.json_to_sheet(dadosExcel);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Lista de Acao");
+            XLSX.writeFile(workbook, `Lista_Acao_FEFO_${setorSelecionado === 'ALL' ? 'Todos' : setorSelecionado}.xlsx`);
+        }
+
+        function openKpiModal(tipo) {
+            currentKpiType = tipo; 
+            
+            const modal = document.getElementById('modal-kpi');
+            const title = document.getElementById('modal-kpi-title');
+            const thead = document.getElementById('modal-kpi-head');
+            const setorSelect = document.getElementById('kpi-filter-setor');
+            
+            document.getElementById('kpi-search-item').value = '';
+            document.getElementById('kpi-sort').value = 'validade';
+
+            if (tipo === 'fefo') {
+                title.innerHTML = '<i data-lucide="alert-circle" class="w-6 h-6 text-purple-600"></i> FEFO Não Realizado';
+                thead.innerHTML = `<tr><th class="p-3">Setor</th><th class="p-3">Item</th><th class="p-3">Descrição</th><th class="p-3 text-center">Validade</th><th class="p-3 text-right">QTD Pulmão</th><th class="p-3 text-right">Risco (R$)</th></tr>`;
+            } else if (tipo === 'perda') {
+                title.innerHTML = '<i data-lucide="trending-down" class="w-6 h-6 text-red-600"></i> Risco de Perda';
+                thead.innerHTML = `<tr><th class="p-3">Setor</th><th class="p-3">Item</th><th class="p-3">Descrição</th><th class="p-3 text-center">Validade</th><th class="p-3 text-right">Sobra Projetada</th><th class="p-3 text-right">Risco (R$)</th></tr>`;
+            } else if (tipo === 'duplo') {
+                title.innerHTML = '<i data-lucide="alert-triangle" class="w-6 h-6 text-orange-600"></i> Alerta Duplo Risco (FEFO Não Realizado e Risco de Perda)';
+                thead.innerHTML = `<tr><th class="p-3">Setor</th><th class="p-3">Item</th><th class="p-3">Descrição</th><th class="p-3 text-center">Validade</th><th class="p-3 text-right">QTD / Sobra</th><th class="p-3 text-right">Risco (R$)</th></tr>`;
+            }
+
+            const dataOriginal = window.kpiData[currentKpiType];
+            const setores = [...new Set(dataOriginal.map(item => item.Setor || 'Sem Setor'))].sort();
+            setorSelect.innerHTML = '<option value="ALL">Todos</option>';
+            setores.forEach(setor => {
+                setorSelect.innerHTML += `<option value="${setor}">${setor}</option>`;
+            });
+
+            renderKpiTable();
+
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeKpiModal() {
+            document.getElementById('modal-kpi').classList.add('hidden');
+        }
+
+        // NOVO: Lógica de Alternância de Abas (Tabs)
+        function switchTab(tab) {
+            const tabDashboard = document.getElementById('tab-dashboard');
+            const tabRankings = document.getElementById('tab-rankings');
+            const btnDashboard = document.getElementById('btn-tab-dashboard');
+            const btnRankings = document.getElementById('btn-tab-rankings');
+
+            if (tab === 'dashboard') {
+                tabDashboard.classList.remove('hidden');
+                tabRankings.classList.add('hidden');
+                
+                // Estilo ativo para Dashboard
+                btnDashboard.classList.add('border-blue-600', 'text-blue-600', 'font-semibold');
+                btnDashboard.classList.remove('border-transparent', 'text-gray-500', 'font-medium');
+                
+                // Estilo inativo para Rankings
+                btnRankings.classList.remove('border-blue-600', 'text-blue-600', 'font-semibold');
+                btnRankings.classList.add('border-transparent', 'text-gray-500', 'font-medium');
+            } else {
+                tabDashboard.classList.add('hidden');
+                tabRankings.classList.remove('hidden');
+                
+                // Estilo ativo para Rankings
+                btnRankings.classList.add('border-blue-600', 'text-blue-600', 'font-semibold');
+                btnRankings.classList.remove('border-transparent', 'text-gray-500', 'font-medium');
+                
+                // Estilo inativo para Dashboard
+                btnDashboard.classList.remove('border-blue-600', 'text-blue-600', 'font-semibold');
+                btnDashboard.classList.add('border-transparent', 'text-gray-500', 'font-medium');
+            }
+        }
+
+        function renderKpiTable() {
+            const tbody = document.getElementById('modal-kpi-body');
+            
+            const setorVal = document.getElementById('kpi-filter-setor').value;
+            const searchVal = document.getElementById('kpi-search-item').value.trim().toLowerCase();
+            const sortVal = document.getElementById('kpi-sort').value;
+            
+            let data = [...window.kpiData[currentKpiType]];
+
+            if (setorVal !== 'ALL') {
+                data = data.filter(item => (item.Setor || 'Sem Setor') === setorVal);
+            }
+
+            if (searchVal !== '') {
+                data = data.filter(item => {
+                    const codigo = String(item.Item || '').toLowerCase();
+                    const desc = String(item.Descrição || item.Descricao || item.Descricao_do_Produto || '').toLowerCase();
+                    return codigo.includes(searchVal) || desc.includes(searchVal);
+                });
+            }
+
+            const getQtd = (item) => currentKpiType === 'fefo' ? (Number(item['QTD Pulmão']) || 0) : (Number(item.Sobra) || Number(item['QTD Pulmão']) || 0);
+            const getValor = (item) => getQtd(item) * (window.kpiCusto[String(item.Item).trim()] || 0);
+            const getDate = (item) => parseDate(item['Validade Pulmão'] || item['Validade Mais Próx'] || item['Validade']);
+
+            data.sort((a, b) => {
+                if (sortVal === 'validade') {
+                    return getDate(a) - getDate(b);
+                } else if (sortVal === 'valor') {
+                    return getValor(b) - getValor(a);
+                } else if (sortVal === 'quantidade') {
+                    return getQtd(b) - getQtd(a);
+                }
+                return 0;
+            });
+
+            const kpiCounterSpan = document.querySelector('#kpi-item-counter span');
+            if (kpiCounterSpan) {
+                kpiCounterSpan.innerText = `${data.length} ${data.length === 1 ? 'item' : 'itens'}`;
+            }
+
+            tbody.innerHTML = data.map(item => {
+                const desc = item.Descrição || item.Descricao || item.Descricao_do_Produto || '-';
+                const validade = formatDateDisplay(item['Validade Pulmão'] || item['Validade Mais Próx'] || item['Validade']);
+                const qtd = getQtd(item);
+                const valorTotal = getValor(item);
+
+                return `
+                <tr class="hover:bg-gray-50 border-b border-gray-100">
+                    <td class="p-3 text-gray-800">${item.Setor || '-'}</td>
+                    <td class="p-3 font-medium text-blue-600">${item.Item || '-'}</td>
+                    <td class="p-3 text-gray-600 text-xs">${desc}</td>
+                    <td class="p-3 text-center text-red-600 font-medium">${validade}</td>
+                    <td class="p-3 text-right font-semibold text-gray-700">${qtd.toLocaleString('pt-BR')} un</td>
+                    <td class="p-3 text-right font-semibold text-red-600">${formatCurrency(valorTotal)}</td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        // NOVO: Lógica de Exportação das Tabelas de Detalhes dos KPIs
+        function exportKpiXLSX() {
+            const setorVal = document.getElementById('kpi-filter-setor').value;
+            const searchVal = document.getElementById('kpi-search-item').value.trim().toLowerCase();
+            const sortVal = document.getElementById('kpi-sort').value;
+            
+            let data = [...window.kpiData[currentKpiType]];
+
+            if (setorVal !== 'ALL') {
+                data = data.filter(item => (item.Setor || 'Sem Setor') === setorVal);
+            }
+
+            if (searchVal !== '') {
+                data = data.filter(item => {
+                    const codigo = String(item.Item || '').toLowerCase();
+                    const desc = String(item.Descrição || item.Descricao || item.Descricao_do_Produto || '').toLowerCase();
+                    return codigo.includes(searchVal) || desc.includes(searchVal);
+                });
+            }
+
+            if (data.length === 0) {
+                alert("Nenhum dado para exportar com os filtros atuais.");
+                return;
+            }
+
+            const getQtd = (item) => currentKpiType === 'fefo' ? (Number(item['QTD Pulmão']) || 0) : (Number(item.Sobra) || Number(item['QTD Pulmão']) || 0);
+            const getValor = (item) => getQtd(item) * (window.kpiCusto[String(item.Item).trim()] || 0);
+            const getDate = (item) => parseDate(item['Validade Pulmão'] || item['Validade Mais Próx'] || item['Validade']);
+
+            data.sort((a, b) => {
+                if (sortVal === 'validade') {
+                    return getDate(a) - getDate(b);
+                } else if (sortVal === 'valor') {
+                    return getValor(b) - getValor(a);
+                } else if (sortVal === 'quantidade') {
+                    return getQtd(b) - getQtd(a);
+                }
+                return 0;
+            });
+
+            const dadosExcel = data.map(item => {
+                const desc = item.Descrição || item.Descricao || item.Descricao_do_Produto || '-';
+                const validade = formatDateDisplay(item['Validade Pulmão'] || item['Validade Mais Próx'] || item['Validade']);
+                const qtd = getQtd(item);
+                const valorTotal = getValor(item);
+
+                // Define os nomes corretos para a coluna de quantidade dependendo da visão escolhida
+                let qtdLabel = 'Quantidade';
+                if (currentKpiType === 'fefo') qtdLabel = 'QTD Pulmão';
+                else if (currentKpiType === 'perda') qtdLabel = 'Sobra Projetada';
+                else if (currentKpiType === 'duplo') qtdLabel = 'QTD / Sobra';
+
+                return {
+                    "Setor": item.Setor || '-',
+                    "Item": item.Item || '-',
+                    "Descrição": desc,
+                    "Validade": validade,
+                    [qtdLabel]: qtd,
+                    "Risco Financeiro": valorTotal
+                };
+            });
+
+            const worksheet = XLSX.utils.json_to_sheet(dadosExcel);
+            const workbook = XLSX.utils.book_new();
+            
+            let sheetName = "Detalhes";
+            if (currentKpiType === 'fefo') sheetName = "FEFO_Nao_Realizado";
+            else if (currentKpiType === 'perda') sheetName = "Risco_Perda";
+            else if (currentKpiType === 'duplo') sheetName = "Alerta_Duplo_Risco";
+
+            XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+            XLSX.writeFile(workbook, `Exportacao_${sheetName}_${setorVal === 'ALL' ? 'Todos' : setorVal}.xlsx`);
+        }
+
+        // ==========================================
+        // Lógica de Renderização dos Gráficos
+        // ==========================================
+        function renderCharts(fefoSetor, perdaSetor) {
+            if (chartFefo) chartFefo.destroy();
+            if (chartPerda) chartPerda.destroy();
+
+            const ctxFefo = document.getElementById('chartFefoSetor').getContext('2d');
+            chartFefo = new Chart(ctxFefo, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(fefoSetor),
+                    datasets: [{
+                        label: 'Qtd de Itens',
+                        data: Object.values(fefoSetor),
+                        backgroundColor: '#9333ea', // purple-600
+                        borderRadius: 4,
+                        maxBarThickness: 50
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 30 } },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { 
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: { display: false } // Limpeza do Eixo Y aplicada
+                        } 
+                    },
+                    plugins: { 
+                        legend: { display: false },
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            font: { weight: 'bold' },
+                            color: '#4b5563'
+                        }
+                    }
+                }
+            });
+
+            const ctxPerda = document.getElementById('chartPerdaSetor').getContext('2d');
+            chartPerda = new Chart(ctxPerda, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(perdaSetor),
+                    datasets: [{
+                        label: 'Qtd de Itens',
+                        data: Object.values(perdaSetor),
+                        backgroundColor: '#ef4444', // red-500
+                        borderRadius: 4,
+                        maxBarThickness: 50
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 30 } },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { 
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: { display: false } // Limpeza do Eixo Y aplicada
+                        } 
+                    },
+                    plugins: { 
+                        legend: { display: false },
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            font: { weight: 'bold' },
+                            color: '#4b5563'
+                        }
+                    }
+                }
+            });
+        }
+
+        // NOVO: Função exclusiva para atualizar o Gráfico de Evolução baseado no Ano selecionado
+        function updateEvolucaoChart() {
+            const anoSelecionado = document.getElementById('filter-ano-evolucao').value;
+            const mesesNomes = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+            const mesesKeys = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+            
+            let valoresEvolucao = new Array(12).fill(0);
+            
+            if (anoSelecionado && window.evolucaoAnoData[anoSelecionado]) {
+                mesesKeys.forEach((mesKey, index) => {
+                    valoresEvolucao[index] = window.evolucaoAnoData[anoSelecionado][mesKey] || 0;
+                });
+            }
+
+            if (chartEvolucao) chartEvolucao.destroy();
+
+            const ctxEvolucao = document.getElementById('chartEvolucaoPerda').getContext('2d');
+            chartEvolucao = new Chart(ctxEvolucao, {
+                type: 'bar',
+                data: {
+                    labels: mesesNomes,
+                    datasets: [{
+                        label: 'Risco Projetado (R$)',
+                        data: valoresEvolucao,
+                        backgroundColor: '#ef4444', // red-500
+                        borderRadius: 4,
+                        maxBarThickness: 50
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 30 } },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { 
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: { display: false } // Limpo
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: {
+                            anchor: 'end',
+                            align: 'top',
+                            font: { weight: 'bold', size: 10 },
+                            color: '#4b5563',
+                            // Ocultar o texto (retornar string vazia) se o valor for 0, senão formata normal
+                            formatter: (value) => value > 0 ? formatCurrencyCompact(value) : '' 
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
